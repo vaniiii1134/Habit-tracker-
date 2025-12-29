@@ -1,0 +1,182 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>My Habit Tracker</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; font-family: 'Arial', sans-serif; }
+        body { background: linear-gradient(135deg, #f5f7fa 0%, #c3cfe2 100%); padding: 20px; max-width: 1000px; margin: 0 auto; }
+        
+        .header { text-align: center; margin-bottom: 30px; }
+        .month-title { font-size: 3em; font-weight: bold; background: linear-gradient(45deg, #ff6b6b, #4ecdc4); -webkit-background-clip: text; -webkit-text-fill-color: transparent; margin-bottom: 10px; }
+        .quote { font-style: italic; color: #666; font-size: 1.1em; }
+        
+        .tracker-grid { background: white; border-radius: 15px; padding: 25px; box-shadow: 0 10px 30px rgba(0,0,0,0.1); margin-bottom: 25px; }
+        .grid-title { font-size: 1.8em; margin-bottom: 20px; color: #333; text-align: center; position: relative; }
+        .grid-title::after { content: ''; position: absolute; bottom: -10px; left: 50%; transform: translateX(-50%); width: 60px; height: 4px; background: #4ecdc4; border-radius: 2px; }
+        
+        table { width: 100%; border-collapse: collapse; margin-top: 15px; }
+        th { background: #f8f9fa; padding: 12px 8px; text-align: center; font-weight: bold; color: #555; font-size: 0.9em; border: 2px solid #e9ecef; }
+        td { padding: 8px; border: 2px solid #e9ecef; text-align: center; height: 45px; position: relative; }
+        .habit-name { background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); color: white; padding: 12px; font-weight: bold; writing-mode: vertical-rl; text-orientation: mixed; border-radius: 8px 8px 0 0; }
+        
+        .habit-cell { cursor: pointer; transition: all 0.2s; border-radius: 6px; }
+        .habit-cell.checked { background: #4ecdc4 !important; box-shadow: inset 0 0 10px rgba(0,0,0,0.1); transform: scale(0.95); }
+        .habit-cell.checked::after { content: '✓'; font-size: 18px; font-weight: bold; color: white; position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); }
+        
+        .mood-section { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; margin-top: 20px; }
+        .mood-daily { background: white; border-radius: 15px; padding: 20px; box-shadow: 0 10px 30px rgba(0,0,0,0.1); }
+        .mood-graph { height: 120px; border: 2px solid #e9ecef; border-radius: 8px; position: relative; margin-top: 15px; }
+        
+        .today-highlight { border: 3px solid #ff6b6b !important; box-shadow: 0 0 15px rgba(255,107,107,0.3) !important; }
+        button { background: #4ecdc4; color: white; border: none; padding: 12px 24px; border-radius: 25px; cursor: pointer; font-size: 1em; margin: 10px 5px; transition: all 0.3s; }
+        button:hover { background: #45b7aa; transform: translateY(-2px); }
+        
+        @media (max-width: 768px) { .mood-section { grid-template-columns: 1fr; } .habit-name { writing-mode: horizontal-tb; } }
+    </style>
+</head>
+<body>
+    <div class="header">
+        <div class="month-title" id="monthTitle">DECEMBER</div>
+        <div class="quote">"True life is lived when tiny changes occur" - Leo Tolstoy</div>
+    </div>
+    
+    <div class="tracker-grid">
+        <div class="grid-title">📊 Habit Tracker</div>
+        <table id="habitTable">
+            <thead>
+                <tr><th></th><th>1</th><th>2</th><th>3</th><th>4</th><th>5</th><th>6</th><th>7</th><th>8</th><th>9</th><th>10</th>
+                    <th>11</th><th>12</th><th>13</th><th>14</th><th>15</th><th>16</th><th>17</th><th>18</th><th>19</th><th>20</th>
+                    <th>21</th><th>22</th><th>23</th><th>24</th><th>25</th><th>26</th><th>27</th><th>28</th><th>29</th><th>30</th><th>31</th></tr>
+            </thead>
+            <tbody id="habitBody"></tbody>
+        </table>
+    </div>
+    
+    <div class="mood-section">
+        <div class="mood-daily">
+            <div class="grid-title">😊 Today's Mood</div>
+            <div>Mood: <span id="todayMood">--</span>/10</div>
+            <div>Sleep: <span id="todaySleep">--</span>hrs</div>
+            <div>Notes: <span id="todayNotes">--</span></div>
+            <input type="range" id="moodSlider" min="1" max="10" value="5" style="width:100%; margin:15px 0;">
+            <input type="number" id="sleepInput" placeholder="Sleep hrs" style="width:80px; padding:8px;">
+            <input type="text" id="notesInput" placeholder="Today's notes..." style="width:200px; padding:8px;">
+            <button onclick="saveToday()">💾 Save Today</button>
+        </div>
+        <div class="mood-daily">
+            <div class="grid-title">📈 Mood Graph</div>
+            <canvas id="moodChart" width="300" height="120"></canvas>
+        </div>
+    </div>
+
+    <script>
+        const HABITS = [
+            'No sweets', 'No alcohol', 'Exercise 30min', 'Sleep by 11', 'Vitamins',
+            'Laundry', 'Read book', 'Clean wash', 'Full makeup', 'Journal',
+            'Skincare AM', 'No cola meal', 'Active 85min', '8 glasses water'
+        ];
+        
+        let currentData = JSON.parse(localStorage.getItem('habitData') || '{}');
+        let moodData = JSON.parse(localStorage.getItem('moodData') || '{}');
+        
+        function getCurrentMonth() {
+            const now = new Date();
+            return now.toLocaleString('default', { month: 'long' }).toUpperCase();
+        }
+        
+        function initTable() {
+            const tbody = document.getElementById('habitBody');
+            const now = new Date();
+            const today = now.getDate();
+            
+            tbody.innerHTML = '';
+            HABITS.forEach((habit, habitIndex) => {
+                const row = document.createElement('tr');
+                row.innerHTML = `<td class="habit-name">${habit}</td>` +
+                    Array(31).fill(0).map((_, day) => {
+                        const key = `${getCurrentMonth()}-${day + 1}`;
+                        const checked = currentData[key]?.[habitIndex] || false;
+                        return `<td class="habit-cell ${checked ? 'checked' : ''}" 
+                                      onclick="toggleHabit(${habitIndex}, ${day + 1})" 
+                                      data-day="${day + 1}"></td>`;
+                    }).join('');
+                tbody.appendChild(row);
+            });
+            
+            // Highlight today
+            document.querySelectorAll(`[data-day="${today}"]`).forEach(cell => {
+                cell.classList.add('today-highlight');
+            });
+        }
+        
+        function toggleHabit(habitIndex, day) {
+            const key = `${getCurrentMonth()}-${day}`;
+            if (!currentData[key]) currentData[key] = {};
+            currentData[key][habitIndex] = !currentData[key][habitIndex];
+            localStorage.setItem('habitData', JSON.stringify(currentData));
+            initTable();
+        }
+        
+        function saveToday() {
+            const now = new Date();
+            const day = now.getDate();
+            const key = `${getCurrentMonth()}-${day}`;
+            moodData[key] = {
+                mood: document.getElementById('moodSlider').value,
+                sleep: document.getElementById('sleepInput').value,
+                notes: document.getElementById('notesInput').value
+            };
+            localStorage.setItem('moodData', JSON.stringify(moodData));
+            updateTodayDisplay();
+            drawMoodChart();
+        }
+        
+        function updateTodayDisplay() {
+            const now = new Date();
+            const day = now.getDate();
+            const key = `${getCurrentMonth()}-${day}`;
+            const today = moodData[key];
+            if (today) {
+                document.getElementById('todayMood').textContent = today.mood;
+                document.getElementById('todaySleep').textContent = today.sleep;
+                document.getElementById('todayNotes').textContent = today.notes;
+                document.getElementById('moodSlider').value = today.mood;
+                document.getElementById('sleepInput').value = today.sleep;
+                document.getElementById('notesInput').value = today.notes;
+            }
+        }
+        
+        function drawMoodChart() {
+            const canvas = document.getElementById('moodChart');
+            const ctx = canvas.getContext('2d');
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            
+            const now = new Date();
+            const daysInMonth = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
+            
+            for (let day = 1; day <= Math.min(10, daysInMonth); day++) {
+                const key = `${getCurrentMonth()}-${day}`;
+                const mood = moodData[key]?.mood || 0;
+                const x = (day - 1) * 25 + 15;
+                const height = mood * 10;
+                
+                ctx.fillStyle = mood ? `hsl(${120 - mood * 10}, 70%, 50%)` : '#e9ecef';
+                ctx.fillRect(x, canvas.height - height - 5, 20, height);
+            }
+        }
+        
+        // Initialize
+        document.getElementById('monthTitle').textContent = getCurrentMonth();
+        initTable();
+        updateTodayDisplay();
+        drawMoodChart();
+        
+        // Auto-save mood slider
+        document.getElementById('moodSlider').addEventListener('input', (e) => {
+            document.getElementById('todayMood').textContent = e.target.value;
+        });
+    </script>
+</body>
+  </html>
